@@ -73,6 +73,9 @@ protected:
 	void SetWorldCollision(bool bOn);
 	void OnExitMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted);
 	
+	FTransform EnterEnd = FTransform::Identity;	// dove deve finire la clip d'ingresso (centro capsula)
+	void SteerEnterToEnd(float DeltaTime, float SnapTime);
+	
 	// Breathing Idle
 	float BreathTime = 0.f;
 	float BreathValue = 0.f;						// 0 = fermo, 1 = massimo dell'inspirazione

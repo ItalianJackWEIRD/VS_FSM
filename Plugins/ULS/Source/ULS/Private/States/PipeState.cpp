@@ -61,7 +61,6 @@ void UPipeState::OnEnterState(AActor* OwnerRef)
 	{
 		EnterMontage = PipeDataAsset->EnterBottom;
 		EntryZ = Pipe->GetBaseZ();
-		StartFeet.Z = EntryZ;
 		bRightHand = true;
 	}
 	else
@@ -69,26 +68,28 @@ void UPipeState::OnEnterState(AActor* OwnerRef)
 		EnterMontage = PipeDataAsset->EnterTop;
 		EntryZ = ExitFloorZ - RootMotionZ(EnterMontage);	// la quota dove ti lascia la clip
 		bRightHand = false;
-		
-		if (EnterMontage)
-		{
-			const float StandHalfHeight = PlayerRef->GetDefaultHalfHeight();
+	}
+	StartFeet.Z = EntryZ;
 
-			// Dove la clip deve finire: in presa, alla quota EntryZ.
-			const FTransform End(FRotator(0.f, GripYaw, 0.f),
-				FVector(EnterGrip.GetLocation().X, EnterGrip.GetLocation().Y, EntryZ + StandHalfHeight));
+	// Per tutte e due: parto da dove la clip deve cominciare perché finisca in presa.
+	if (EnterMontage)
+	{
+		const float StandHalfHeight = PlayerRef->GetDefaultHalfHeight();
 
-			// Root motion totale della clip, portato dallo spazio della mesh a quello dell'attore.
-			const FTransform MeshRel = PlayerRef->GetMesh()->GetRelativeTransform();
-			const FTransform RootMotion = EnterMontage->ExtractRootMotionFromTrackRange(
-				0.f, EnterMontage->GetPlayLength(), FAnimExtractContext());
-			const FTransform ActorDelta = MeshRel.Inverse() * RootMotion * MeshRel;
+		// Dove la clip deve finire: in presa, alla quota EntryZ.
+		EnterEnd = FTransform(FRotator(0.f, GripYaw, 0.f),
+			FVector(EnterGrip.GetLocation().X, EnterGrip.GetLocation().Y, EntryZ + StandHalfHeight));
 
-			// Da dove deve partire perché finisca lì.
-			const FTransform Start = ActorDelta.Inverse() * End;
-			StartFeet = Start.GetLocation() - FVector(0.f, 0.f, StandHalfHeight);
-			StartYaw = Start.Rotator().Yaw;
-		}
+		// Root motion totale della clip, portato dallo spazio della mesh a quello dell'attore.
+		const FTransform MeshRel = PlayerRef->GetMesh()->GetRelativeTransform();
+		const FTransform RootMotion = EnterMontage->ExtractRootMotionFromTrackRange(
+			0.f, EnterMontage->GetPlayLength(), FAnimExtractContext());
+		const FTransform ActorDelta = MeshRel.Inverse() * RootMotion * MeshRel;
+
+		// Da dove deve partire perché finisca lì.
+		const FTransform Start = ActorDelta.Inverse() * EnterEnd;
+		StartFeet = Start.GetLocation() - FVector(0.f, 0.f, StandHalfHeight);
+		StartYaw = Start.Rotator().Yaw;
 	}
 
 	const FVector PlayerLocation = PlayerRef->GetActorLocation();
@@ -144,11 +145,19 @@ void UPipeState::TickState(float DeltaTime)
 		{
 			const float SnapTime = bFromTop ? PipeDataAsset->EnterTopSnapTime : PipeDataAsset->EnterSnapTime;
 			const float A = FMath::SmoothStep(0.f, 1.f, PhaseTime / FMath::Max(SnapTime, 0.01f));
-			const float D = A - PrevAlpha;
-			PrevAlpha = A;
 
-			PlayerRef->AddActorWorldOffset(SnapDeltaLoc * D);
-			PlayerRef->AddActorWorldRotation(FRotator(0.f, SnapDeltaYaw * D, 0.f));
+			if (bFromTop)
+			{
+				// Dall'alto la clip parte a snap finito: bastano le fette calcolate all'inizio.
+				const float D = A - PrevAlpha;
+				PrevAlpha = A;
+				PlayerRef->AddActorWorldOffset(SnapDeltaLoc * D);
+				PlayerRef->AddActorWorldRotation(FRotator(0.f, SnapDeltaYaw * D, 0.f));
+			}
+			else if (PhaseTime - DeltaTime < SnapTime)
+			{
+				SteerEnterToEnd(DeltaTime, SnapTime);
+			}
 
 			// Dall'alto la clip parte solo quando il player è esattamente sul punto di partenza.
 			if (A >= 1.f && !bEnterStarted)
@@ -378,4 +387,32 @@ void UPipeState::UpdateExitGroundSnap(float DeltaTime)
 	if (FMath::Abs(Error) > PipeDataAsset->GroundSnapMaxDistance) return;
 
 	SetRootZ(RootZ() + Error * FMath::Clamp(DeltaTime * PipeDataAsset->GroundSnapSpeed, 0.f, 1.f));
+}
+
+// Dal basso la clip corre già durante lo snap: ogni frame guardo dove mi porterebbe
+// il root motion che resta e ne correggo una fetta, così il percorso non si piega.
+void UPipeState::SteerEnterToEnd(float DeltaTime, float SnapTime)
+{
+	UAnimInstance* AnimInstance = PlayerRef->GetMesh()->GetAnimInstance();
+	if (!AnimInstance || !EnterMontage) return;
+
+	// Dove finirei da qui col root motion che resta.
+	const float Pos = AnimInstance->Montage_GetPosition(EnterMontage);
+	const FTransform RootMotion = EnterMontage->ExtractRootMotionFromTrackRange(
+		Pos, EnterMontage->GetPlayLength(), FAnimExtractContext());
+	const FTransform MeshRel = PlayerRef->GetMesh()->GetRelativeTransform();
+	const FTransform Predicted = (MeshRel.Inverse() * RootMotion * MeshRel) * PlayerRef->GetActorTransform();
+
+	// La fetta di questo frame: a fine SnapTime l'errore è zero.
+	const float Remaining = FMath::Max(SnapTime - (PhaseTime - DeltaTime), DeltaTime);
+	const float K = FMath::Clamp(DeltaTime / Remaining, 0.f, 1.f);
+
+	// Prima giro: girando, il percorso che resta ruota attorno al player.
+	const float StepYaw = FMath::FindDeltaAngleDegrees(Predicted.Rotator().Yaw, EnterEnd.Rotator().Yaw) * K;
+	PlayerRef->AddActorWorldRotation(FRotator(0.f, StepYaw, 0.f));
+
+	// Poi sposto, rispetto a dove finirei dopo il giro.
+	const FVector Loc = PlayerRef->GetActorLocation();
+	const FVector PredictedLoc = Loc + FRotator(0.f, StepYaw, 0.f).RotateVector(Predicted.GetLocation() - Loc);
+	PlayerRef->AddActorWorldOffset((EnterEnd.GetLocation() - PredictedLoc) * K);
 }
