@@ -32,6 +32,8 @@ public:
 	UBoxComponent* GetBottomEntry() const { return BottomEntry; }
 	UBoxComponent* GetTopEntry() const { return TopEntry; }
 	
+	FTransform GetBottomHangTransform() const;
+	
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Pipe")
 	TObjectPtr<USceneComponent> Root;
@@ -47,6 +49,10 @@ protected:
 	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Pipe")
 	TObjectPtr<UBoxComponent> TopEntry;
+	
+	// Dove sta il root da appeso alla base: a terra, freccia verso il tubo. Si piazza a vista nel BP.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Pipe")
+	TObjectPtr<UArrowComponent> BottomHang = nullptr;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pipe", meta=(ClampMin="200"))
 	float Height = 400.f;

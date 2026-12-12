@@ -8,6 +8,7 @@
 
 class UPipeDataAsset;
 class APipeActor;
+class UMotionWarpingComponent;
 
 /**
  * 
@@ -73,8 +74,9 @@ protected:
 	void SetWorldCollision(bool bOn);
 	void OnExitMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted);
 	
-	FTransform EnterEnd = FTransform::Identity;	// dove deve finire la clip d'ingresso (centro capsula)
-	void SteerEnterToEnd(float DeltaTime, float SnapTime);
+	UPROPERTY()
+	UMotionWarpingComponent* MotionWarping = nullptr;
+	void SetupBottomWarp();		// target del warp: dove deve stare il root quando le mani prendono il tubo
 	
 	// Breathing Idle
 	float BreathTime = 0.f;

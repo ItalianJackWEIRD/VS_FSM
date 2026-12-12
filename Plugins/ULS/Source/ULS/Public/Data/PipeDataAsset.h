@@ -21,7 +21,7 @@ public:
 	float GripDistance = 36.f;
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Pipe")
-	float EnterSnapTime = 0.25f;
+	FName EnterWarpName = TEXT("PipeEnter");	// stesso nome della finestra in Pipe_EnterBottom
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Pipe")
 	float InputThreshold = 0.5f;

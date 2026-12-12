@@ -7,6 +7,7 @@
 #include "Data/PipeDataAsset.h"
 #include "GameFramework/Controller.h"
 #include "Engine/World.h"
+#include "MotionWarpingComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameplayActors/PipeActor.h"
 
@@ -49,59 +50,56 @@ void UPipeState::OnEnterState(AActor* OwnerRef)
 	ExitFloorZ = FindTopFloorZ();
 	ExitZ = ExitFloorZ - RootMotionZ(PipeDataAsset->ExitTop);	// se l'hai già sdoppiata, va bene L o R: salgono uguale
 
-	// Punto di presa finale, ai piedi.
-	EnterGrip = Pipe->GetGripTransform(PipeDataAsset->GripDistance, 0.f);
-	const float GripYaw = EnterGrip.Rotator().Yaw;
-
-	// Dove devono stare piedi e rotazione quando parte la clip.
-	FVector StartFeet = EnterGrip.GetLocation();
-	float StartYaw = GripYaw;
+	MotionWarping = PlayerRef->FindComponentByClass<UMotionWarpingComponent>();
+	SetWorldCollision(false);	// per tutto lo stato la capsula ignora il mondo; i canali dei colpi restano
 
 	if (!bFromTop)
 	{
+		// Dal basso: il punto lo dà il socket del tubo, e ce lo porta il motion warping.
 		EnterMontage = PipeDataAsset->EnterBottom;
-		EntryZ = Pipe->GetBaseZ();
+		EnterGrip = Pipe->GetBottomHangTransform();
+		EntryZ = EnterGrip.GetLocation().Z;
 		bRightHand = true;
+
+		SetupBottomWarp();		// prima di far partire il montaggio
+		PlayMontage(EnterMontage);
+		bEnterStarted = true;
 	}
 	else
 	{
+		// Dall'alto: come prima. Scivola sul punto di partenza e la clip parte a fine scivolata.
 		EnterMontage = PipeDataAsset->EnterTop;
+		EnterGrip = Pipe->GetGripTransform(PipeDataAsset->GripDistance, 0.f);
 		EntryZ = ExitFloorZ - RootMotionZ(EnterMontage);	// la quota dove ti lascia la clip
 		bRightHand = false;
+
+		const float GripYaw = EnterGrip.Rotator().Yaw;
+		FVector StartFeet(EnterGrip.GetLocation().X, EnterGrip.GetLocation().Y, EntryZ);
+		float StartYaw = GripYaw;
+
+		if (EnterMontage)
+		{
+			const float StandHalfHeight = PlayerRef->GetDefaultHalfHeight();
+			const FTransform End(FRotator(0.f, GripYaw, 0.f),
+				FVector(EnterGrip.GetLocation().X, EnterGrip.GetLocation().Y, EntryZ + StandHalfHeight));
+
+			const FTransform MeshRel = PlayerRef->GetMesh()->GetRelativeTransform();
+			const FTransform RootMotion = EnterMontage->ExtractRootMotionFromTrackRange(
+				0.f, EnterMontage->GetPlayLength(), FAnimExtractContext());
+			const FTransform ActorDelta = MeshRel.Inverse() * RootMotion * MeshRel;
+
+			const FTransform Start = ActorDelta.Inverse() * End;
+			StartFeet = Start.GetLocation() - FVector(0.f, 0.f, StandHalfHeight);
+			StartYaw = Start.Rotator().Yaw;
+		}
+
+		const FVector PlayerLocation = PlayerRef->GetActorLocation();
+		const float FeetZ = PlayerLocation.Z - PlayerRef->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		SnapDeltaLoc = FVector(StartFeet.X - PlayerLocation.X, StartFeet.Y - PlayerLocation.Y, StartFeet.Z - FeetZ);
+		SnapDeltaYaw = FMath::FindDeltaAngleDegrees(PlayerRef->GetActorRotation().Yaw, StartYaw);
+		PrevAlpha = 0.f;
+		bEnterStarted = false;	// la clip la fa partire il tick, a fine scivolata
 	}
-	StartFeet.Z = EntryZ;
-
-	// Per tutte e due: parto da dove la clip deve cominciare perché finisca in presa.
-	if (EnterMontage)
-	{
-		const float StandHalfHeight = PlayerRef->GetDefaultHalfHeight();
-
-		// Dove la clip deve finire: in presa, alla quota EntryZ.
-		EnterEnd = FTransform(FRotator(0.f, GripYaw, 0.f),
-			FVector(EnterGrip.GetLocation().X, EnterGrip.GetLocation().Y, EntryZ + StandHalfHeight));
-
-		// Root motion totale della clip, portato dallo spazio della mesh a quello dell'attore.
-		const FTransform MeshRel = PlayerRef->GetMesh()->GetRelativeTransform();
-		const FTransform RootMotion = EnterMontage->ExtractRootMotionFromTrackRange(
-			0.f, EnterMontage->GetPlayLength(), FAnimExtractContext());
-		const FTransform ActorDelta = MeshRel.Inverse() * RootMotion * MeshRel;
-
-		// Da dove deve partire perché finisca lì.
-		const FTransform Start = ActorDelta.Inverse() * EnterEnd;
-		StartFeet = Start.GetLocation() - FVector(0.f, 0.f, StandHalfHeight);
-		StartYaw = Start.Rotator().Yaw;
-	}
-
-	const FVector PlayerLocation = PlayerRef->GetActorLocation();
-	const float FeetZ = PlayerLocation.Z - PlayerRef->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-
-	SnapDeltaLoc = FVector(StartFeet.X - PlayerLocation.X, StartFeet.Y - PlayerLocation.Y, StartFeet.Z - FeetZ);
-	SnapDeltaYaw = FMath::FindDeltaAngleDegrees(PlayerRef->GetActorRotation().Yaw, StartYaw);
-	PrevAlpha = 0.f;
-
-	// Dal basso la clip parte subito. Dall'alto parte a fine snap: lo fa il tick.
-	bEnterStarted = !bFromTop;
-	if (bEnterStarted) PlayMontage(EnterMontage);
 
 	Phase = EPipePhase::Entering;
 	PhaseTime = 0.f;
@@ -143,36 +141,28 @@ void UPipeState::TickState(float DeltaTime)
 	{
 		case EPipePhase::Entering:
 		{
-			const float SnapTime = bFromTop ? PipeDataAsset->EnterTopSnapTime : PipeDataAsset->EnterSnapTime;
-			const float A = FMath::SmoothStep(0.f, 1.f, PhaseTime / FMath::Max(SnapTime, 0.01f));
-
-			if (bFromTop)
+			if (bFromTop && !bEnterStarted)
 			{
-				// Dall'alto la clip parte a snap finito: bastano le fette calcolate all'inizio.
+				// Dall'alto: scivolo sul punto di partenza, poi parte la clip.
+				const float A = FMath::SmoothStep(0.f, 1.f, PhaseTime / FMath::Max(PipeDataAsset->EnterTopSnapTime, 0.01f));
 				const float D = A - PrevAlpha;
 				PrevAlpha = A;
 				PlayerRef->AddActorWorldOffset(SnapDeltaLoc * D);
 				PlayerRef->AddActorWorldRotation(FRotator(0.f, SnapDeltaYaw * D, 0.f));
-			}
-			else if (PhaseTime - DeltaTime < SnapTime)
-			{
-				SteerEnterToEnd(DeltaTime, SnapTime);
+
+				if (A >= 1.f)
+				{
+					PlayMontage(EnterMontage);
+					bEnterStarted = true;
+				}
 			}
 
-			// Dall'alto la clip parte solo quando il player è esattamente sul punto di partenza.
-			if (A >= 1.f && !bEnterStarted)
-			{
-				SetWorldCollision(false);	// scendendo la capsula attraversa lo spigolo
-				PlayMontage(EnterMontage);
-				bEnterStarted = true;
-			}
-
-			if (A >= 1.f && bEnterStarted && IsAtEnd(EnterMontage))
+			// Fine clip: aggancio esatto sul punto di presa e resto appeso.
+			if (bEnterStarted && IsAtEnd(EnterMontage))
 			{
 				PlayerRef->SetActorLocationAndRotation(EnterGrip.GetLocation(), FRotator(0.f, EnterGrip.Rotator().Yaw, 0.f));
 				SetRootZ(EntryZ);
 				CharacterMovementComponent->StopMovementImmediately();
-				SetWorldCollision(true);
 				Phase = EPipePhase::Hanging;
 			}
 			break;
@@ -242,6 +232,7 @@ void UPipeState::OnCrouch()
 	if (PipeDataAsset->DetachPush > 0)
 		CharacterMovementComponent->Velocity = -Pipe->GetClimbFacing() * PipeDataAsset->DetachPush;
 	
+	SetWorldCollision(true);	// staccandoti cadi: la capsula deve tornare a sentire il pavimento
 	CharacterMovementComponent->SetMovementMode(MOVE_Falling);
 }
 
@@ -339,8 +330,7 @@ void UPipeState::StartTopExit()
 		Phase = EPipePhase::Hanging;	// niente clip d'uscita: resto appeso
 		return;
 	}
-
-	SetWorldCollision(false);	// la capsula attraversa lo spigolo del muro
+	
 	PlayMontage(ExitMontage);
 
 	FOnMontageBlendingOutStarted BlendingOut;
@@ -389,30 +379,32 @@ void UPipeState::UpdateExitGroundSnap(float DeltaTime)
 	SetRootZ(RootZ() + Error * FMath::Clamp(DeltaTime * PipeDataAsset->GroundSnapSpeed, 0.f, 1.f));
 }
 
-// Dal basso la clip corre già durante lo snap: ogni frame guardo dove mi porterebbe
-// il root motion che resta e ne correggo una fetta, così il percorso non si piega.
-void UPipeState::SteerEnterToEnd(float DeltaTime, float SnapTime)
+// Il warp porta il root, nel frame in cui le mani prendono il tubo (fine finestra), dove deve stare
+// perché il resto della clip, che non viene toccato, finisca esatto sul socket.
+void UPipeState::SetupBottomWarp()
 {
-	UAnimInstance* AnimInstance = PlayerRef->GetMesh()->GetAnimInstance();
-	if (!AnimInstance || !EnterMontage) return;
+	if (!MotionWarping || !EnterMontage) return;
 
-	// Dove finirei da qui col root motion che resta.
-	const float Pos = AnimInstance->Montage_GetPosition(EnterMontage);
-	const FTransform RootMotion = EnterMontage->ExtractRootMotionFromTrackRange(
-		Pos, EnterMontage->GetPlayLength(), FAnimExtractContext());
+	TArray<FMotionWarpingWindowData> Windows;
+	UMotionWarpingUtilities::GetMotionWarpingWindowsForWarpTargetFromAnimation(
+		EnterMontage, PipeDataAsset->EnterWarpName, Windows);
+	if (Windows.IsEmpty())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Pipe: nel montaggio d'ingresso manca la finestra %s"), *PipeDataAsset->EnterWarpName.ToString());
+		return;
+	}
+
+	// Root motion da fine finestra a fine clip, nello spazio dell'attore.
 	const FTransform MeshRel = PlayerRef->GetMesh()->GetRelativeTransform();
-	const FTransform Predicted = (MeshRel.Inverse() * RootMotion * MeshRel) * PlayerRef->GetActorTransform();
+	const FTransform Rest = EnterMontage->ExtractRootMotionFromTrackRange(
+		Windows[0].EndTime, EnterMontage->GetPlayLength(), FAnimExtractContext());
+	const FTransform RestDelta = MeshRel.Inverse() * Rest * MeshRel;
 
-	// La fetta di questo frame: a fine SnapTime l'errore è zero.
-	const float Remaining = FMath::Max(SnapTime - (PhaseTime - DeltaTime), DeltaTime);
-	const float K = FMath::Clamp(DeltaTime / Remaining, 0.f, 1.f);
+	// Il socket è ai piedi: lo porto al centro capsula, lo arretro del resto della clip e lo riporto ai piedi.
+	const float HalfHeight = PlayerRef->GetDefaultHalfHeight();
+	const FTransform End(FRotator(0.f, EnterGrip.Rotator().Yaw, 0.f), EnterGrip.GetLocation() + FVector(0.f, 0.f, HalfHeight));
+	const FTransform Target = RestDelta.Inverse() * End;
 
-	// Prima giro: girando, il percorso che resta ruota attorno al player.
-	const float StepYaw = FMath::FindDeltaAngleDegrees(Predicted.Rotator().Yaw, EnterEnd.Rotator().Yaw) * K;
-	PlayerRef->AddActorWorldRotation(FRotator(0.f, StepYaw, 0.f));
-
-	// Poi sposto, rispetto a dove finirei dopo il giro.
-	const FVector Loc = PlayerRef->GetActorLocation();
-	const FVector PredictedLoc = Loc + FRotator(0.f, StepYaw, 0.f).RotateVector(Predicted.GetLocation() - Loc);
-	PlayerRef->AddActorWorldOffset((EnterEnd.GetLocation() - PredictedLoc) * K);
+	MotionWarping->AddOrUpdateWarpTargetFromLocationAndRotation(PipeDataAsset->EnterWarpName,
+		Target.GetLocation() - FVector(0.f, 0.f, HalfHeight), FRotator(0.f, Target.Rotator().Yaw, 0.f));
 }

@@ -27,6 +27,9 @@ APipeActor::APipeActor()
 
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(Root);
+	
+	BottomHang = CreateDefaultSubobject<UArrowComponent>(TEXT("BottomHang"));
+	BottomHang->SetupAttachment(RootComponent);
 
 	Arrow = CreateDefaultSubobject<UArrowComponent>(TEXT("Arrow"));
 	Arrow->SetupAttachment(Root);
@@ -82,4 +85,10 @@ FTransform APipeActor::GetGripTransform(float GripDistance, float CapsuleHalfHei
 		+ FVector::UpVector * CapsuleHalfHeight;	// centro della capsula, coi piedi a terra
 
 	return FTransform(FRotator(0.f, GetActorRotation().Yaw, 0.f), Location);
+}
+
+FTransform APipeActor::GetBottomHangTransform() const
+{
+	if (!BottomHang) return GetActorTransform();
+	return FTransform(BottomHang->GetComponentRotation(), BottomHang->GetComponentLocation());
 }
