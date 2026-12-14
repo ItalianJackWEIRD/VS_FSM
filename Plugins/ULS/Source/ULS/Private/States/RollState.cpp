@@ -11,6 +11,7 @@ void URollState::OnEnterState(AActor* OwnerRef)
 	Super::OnEnterState(OwnerRef);
 
 	LocoComp->LocomotionMode = ELocomotionMode::Ground;
+	LocoComp->bInRoll = true;	// per il MM: all'uscita in movimento deve rifare la ricerca
 	Elapsed = 0.f;
 
 	// DA sbagliato: Duration a 0, esce al primo tick invece di bloccarsi.
@@ -48,7 +49,7 @@ void URollState::OnExitState()
 		if (Anim && RollData) Anim->Montage_Stop(RollData->RollBlendOut, RollData->RollMontage);
 		bRollPlaying = false;
 	}
-
+	LocoComp->bInRoll = false;
 	Super::OnExitState();
 }
 
@@ -61,5 +62,5 @@ void URollState::TickState(float DeltaTime)
 
 	Elapsed += DeltaTime;
 	if (Elapsed >= Duration)
-		StateManager->SwitchStateByKey(TEXT("Idle"));
+		StateManager->SwitchStateByKey(GetGroundStateKey());
 }

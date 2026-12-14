@@ -107,13 +107,3 @@ void UTraversalState::ExitTraversal()
 	else
 		StateManager->SwitchStateByKey(GetGroundStateKey());
 }
-
-FString UTraversalState::GetGroundStateKey() const
-{
-	if (!IsMoving()) return TEXT("Idle");
-	if (!LocoComp) return TEXT("Walk");
-
-	if (LocoComp->MovementGait == EMovementGait::Run && LocoComp->OrientationDirection == EOrientationDirection::Forward)
-		return TEXT("Run");
-	return LocoComp->MovementGait == EMovementGait::Jog ? TEXT("Jog") : TEXT("Walk");
-}

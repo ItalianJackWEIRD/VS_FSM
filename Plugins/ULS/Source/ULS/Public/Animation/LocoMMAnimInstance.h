@@ -88,6 +88,9 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Locomotion|Contract")
 	bool bInHeavyLand = false;
 	
+	UPROPERTY(BlueprintReadOnly, Category = "Locomotion|Contract")
+	bool bInRoll = false;
+	
 	/** Quanto a lungo, dopo l'impatto, la chooser offre il DB land. */
 	UPROPERTY(BlueprintReadOnly, Category="MM|Air")
 	float JustLandedWindow = 0.3f;
@@ -207,9 +210,6 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Locomotion|MotionMatching")
 	bool bMMShouldSearch = true;
 
-	// nella sezione private, con gli altri Prev
-	bool bPrevInHeavyLand = false;
-
 	UPROPERTY(EditDefaultsOnly, Category = "Selection")
 	float DefaultMMBlendTime = 0.5f;
 	
@@ -223,6 +223,10 @@ public:
 	
 	UPROPERTY(EditDefaultsOnly, Category = "Selection")
 	float MantleExitBlendTime = 0.15f;
+	
+	// Blend del MM all'uscita dalla capriola in movimento.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Motion Matching")
+	float RollExitBlendTime = 0.2f;
 
 #pragma endregion
 
@@ -294,6 +298,8 @@ private:
 
 	bool bPrevIsMoving = false;
 	bool bPrevIsCrouched = false;
+	bool bPrevInRoll = false;
+	bool bPrevInHeavyLand = false;
 	EMovementGait PrevGait = EMovementGait::Walk;
 	ELocomotionMode PrevLocomotionMode = ELocomotionMode::Ground;
 

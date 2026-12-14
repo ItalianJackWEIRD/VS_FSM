@@ -110,6 +110,8 @@ public:
 	/** Vero per tutta la LandState (atterraggio pesante): i layer spengono Foot Placement e Leg IK. Lo scrive solo la LandState. */
 	UPROPERTY(BlueprintReadOnly, Category = "Locomotion|Contract")
 	bool bInHeavyLand = false;
+	UPROPERTY(BlueprintReadOnly, Category = "Locomotion|Contract")
+	bool bInRoll = false;
 	
 	/** Specchio di AVS_FSMCharacter::StanceMode. Lo scrive SetStanceMode(), non la FSM. */
 	UPROPERTY(BlueprintReadOnly, Category="Locomotion|Contract")

@@ -319,3 +319,13 @@ bool UPlayerBaseState::CanStandUp() const
 	return !PlayerRef->GetWorld()->OverlapBlockingTestByChannel(
 		StandCenter, FQuat::Identity, Capsule->GetCollisionObjectType(), Shape, Params, Response);
 }
+
+FString UPlayerBaseState::GetGroundStateKey() const
+{
+	if (!IsMoving()) return TEXT("Idle");
+	if (!LocoComp) return TEXT("Walk");
+
+	if (LocoComp->MovementGait == EMovementGait::Run && LocoComp->OrientationDirection == EOrientationDirection::Forward)
+		return TEXT("Run");
+	return LocoComp->MovementGait == EMovementGait::Jog ? TEXT("Jog") : TEXT("Walk");
+}

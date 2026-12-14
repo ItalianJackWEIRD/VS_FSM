@@ -63,7 +63,8 @@ void ULocoMMAnimInstance::PullFromComponent()
 	MovementGait         = LocoComp->MovementGait;
 	StanceMode           = LocoComp->StanceMode;
 	LocomotionMode		 = LocoComp->LocomotionMode;
-	bInHeavyLand = LocoComp->bInHeavyLand;
+	bInHeavyLand		 = LocoComp->bInHeavyLand;
+	bInRoll				 = LocoComp->bInRoll;
 	
 	LandType			 = LocoComp->LandType;
 	
@@ -161,14 +162,20 @@ void ULocoMMAnimInstance::UpdateSelectionConditions(float DeltaTime)
 	const bool bLeftStandingMantle = PrevLocomotionMode == ELocomotionMode::Traversal
 		&& LocomotionMode != ELocomotionMode::Traversal
 		&& bTraversalEndsOnTop && !bTraversalWasMoving;
-
-	MMInterruptMode = bLeftStandingMantle ? EPoseSearchInterruptMode::ForceInterrupt
+	
+	// Uscita dalla capriola in movimento: resta in Ground, quindi per il MM non cambia categoria e continuerebbe
+	// l'idle seguito sotto il montaggio. Si forza la ricerca come per il mantle da fermi.
+	// Da fermi no: lì il blend sull'idle è già giusto.
+	const bool bLeftRoll = bPrevInRoll && !bInRoll && bIsMoving;
+	
+	MMInterruptMode = (bLeftStandingMantle || bLeftRoll) ? EPoseSearchInterruptMode::ForceInterrupt
 		: bDatabaseCategoryChanged ? EPoseSearchInterruptMode::InterruptOnDatabaseChange
 		: EPoseSearchInterruptMode::DoNotInterrupt;
 	
 	const bool bStanceChanged = bIsCrouched != bPrevIsCrouched;
 
 	MMBlendTime = bLeftStandingMantle ? MantleExitBlendTime
+		: bLeftRoll ? RollExitBlendTime
 		: bStanceChanged ? (bIsCrouched ? CrouchBlendTime : UncrouchBlendTime)
 		: DefaultMMBlendTime;
 	
@@ -181,6 +188,7 @@ void ULocoMMAnimInstance::UpdateSelectionConditions(float DeltaTime)
 	bPrevIsCrouched = bIsCrouched;
 	PrevGait = MovementGait;
 	PrevLocomotionMode = LocomotionMode;
+	bPrevInRoll = bInRoll;
 }
 
 void ULocoMMAnimInstance::UpdateOffsetRoot()

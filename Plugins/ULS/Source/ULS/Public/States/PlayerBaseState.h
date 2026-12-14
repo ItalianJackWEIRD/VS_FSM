@@ -89,6 +89,9 @@ protected:
 	UFUNCTION()
 	void HandleLanded(const FHitResult& Hit);
 	
+	/** Lo stato di terra per come si muove la capsula adesso: le regole degli switch di Idle, Walk e Jog in un colpo solo. */
+	FString GetGroundStateKey() const;
+	
 	// To override:
 	virtual void OnStartFalling();
 	virtual void OnLanded(const FHitResult& Hit) {}
