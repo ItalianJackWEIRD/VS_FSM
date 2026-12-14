@@ -50,12 +50,22 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Pipe|Exit")
 	float GroundSnapMaxDistance = 15.f;
 	
+	// Di quanto la capsula, posata dove atterra l'uscita, deve potersi spostare di lato senza toccare niente.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Pipe", meta=(ClampMin="0", Units="cm"))
+	float ExitSideClearance = 100.f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Pipe|Debug")
+	bool bDrawExitSideDebug = false;
+	
 	/** Enter/Exit Anims */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Pipe")
 	UAnimMontage* EnterBottom = nullptr;
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Pipe")
 	UAnimMontage* ExitTop = nullptr;
+	
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Pipe")
+	TObjectPtr<UAnimMontage> ExitTopLeft = nullptr;
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Pipe")
 	UAnimMontage* EnterTop = nullptr;

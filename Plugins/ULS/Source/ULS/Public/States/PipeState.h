@@ -71,6 +71,9 @@ protected:
 	void StartStroke(bool bUp);
 	
 	void StartTopExit();
+	UAnimMontage* PickTopExit() const;				// ExitTop o la specchiata, secondo lo spazio di lato in cima
+	bool IsExitSideFree(const FVector& Side) const;
+	
 	void SetWorldCollision(bool bOn);
 	void OnExitMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted);
 	

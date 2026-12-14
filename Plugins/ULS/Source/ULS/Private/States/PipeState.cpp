@@ -7,6 +7,7 @@
 #include "Data/PipeDataAsset.h"
 #include "GameFramework/Controller.h"
 #include "Engine/World.h"
+#include "DrawDebugHelpers.h"
 #include "MotionWarpingComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameplayActors/PipeActor.h"
@@ -19,6 +20,8 @@ namespace
 	constexpr float TopFloorProbeDistance = 60.f;
 	// ...e fino a questa distanza sopra e sotto la cima del tubo.
 	constexpr float TopFloorSearch = 30.f;
+	// Nello sweep laterale in cima la capsula sta così sopra il pavimento d'arrivo, per non toccarlo.
+	constexpr float ExitSideFloorGap = 5.f;
 }
 
 void UPipeState::OnEnterState(AActor* OwnerRef)
@@ -323,7 +326,7 @@ void UPipeState::StartTopExit()
 {
 	CharacterMovementComponent->StopMovementImmediately();
 
-	UAnimMontage* ExitMontage = PipeDataAsset->ExitTop;
+	UAnimMontage* ExitMontage = PickTopExit();
 	UAnimInstance* AnimInstance = PlayerRef->GetMesh()->GetAnimInstance();
 	if (!ExitMontage || !AnimInstance)
 	{
@@ -339,6 +342,66 @@ void UPipeState::StartTopExit()
 
 	Phase = EPipePhase::Exiting;
 }
+
+UAnimMontage* UPipeState::PickTopExit() const
+{
+	UAnimMontage* RightExit = PipeDataAsset->ExitTop;
+	UAnimMontage* LeftExit = PipeDataAsset->ExitTopLeft;
+	if (!LeftExit) return RightExit;
+	
+	const FVector Right = FVector::CrossProduct(FVector::UpVector, Pipe->GetClimbFacing().GetSafeNormal2D());
+	
+	const bool bRightFree = IsExitSideFree(Right);
+	const bool bLeftFree = IsExitSideFree(-Right);
+	
+	if (bRightFree && bLeftFree) return bRightHand ? RightExit : LeftExit;
+	return (!bRightFree && bLeftFree) ? LeftExit : RightExit;
+}
+
+// Sweep della capsula: parte da dove l'uscita posa il personaggio sul tetto (lo stesso punto
+// di FindTopFloorZ) e va di lato di ExitSideClearance.
+// Lato libero = nessun ostacolo per ExitSideClearance E pavimento in fondo: il vuoto conta come occupato.
+bool UPipeState::IsExitSideFree(const FVector& Side) const
+{
+	const UCapsuleComponent* Capsule = PlayerRef->GetCapsuleComponent();
+	const float Radius = Capsule->GetScaledCapsuleRadius();
+	const float HalfHeight = Capsule->GetScaledCapsuleHalfHeight();
+	UWorld* World = PlayerRef->GetWorld();
+
+	const FVector Landing = Pipe->GetActorLocation() + Pipe->GetClimbFacing() * TopFloorProbeDistance;
+	const FVector Start(Landing.X, Landing.Y, ExitFloorZ + ExitSideFloorGap + HalfHeight);
+	const FVector End = Start + Side * PipeDataAsset->ExitSideClearance;
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PipeExitSide), false, PlayerRef);
+	Params.AddIgnoredActor(Pipe);
+	const ECollisionChannel Channel = Capsule->GetCollisionObjectType();
+
+	// 1. Ostacoli: la capsula scorre di lato.
+	FHitResult Hit;
+	const bool bBlocked = World->SweepSingleByChannel(Hit, Start, End, FQuat::Identity, Channel,
+		FCollisionShape::MakeCapsule(Radius, HalfHeight), Params);
+
+	// 2. Vuoto: dai piedi della capsula, in fondo, ci dev'essere pavimento entro TopFloorSearch sotto il tetto.
+	const FVector FeetEnd = End - FVector(0.f, 0.f, HalfHeight);
+	const FVector FloorEnd(FeetEnd.X, FeetEnd.Y, ExitFloorZ - TopFloorSearch);
+	FHitResult FloorHit;
+	const bool bHasFloor = !bBlocked && World->LineTraceSingleByChannel(FloorHit, FeetEnd, FloorEnd, Channel, Params);
+
+	if (PipeDataAsset->bDrawExitSideDebug)
+	{
+		const FColor SweepColor = bBlocked ? FColor::Red : FColor::Green;
+		DrawDebugLine(World, Start, End, SweepColor, false, 3.f);
+		DrawDebugCapsule(World, bBlocked ? Hit.Location : End, HalfHeight, Radius, FQuat::Identity, SweepColor, false, 3.f);
+		if (!bBlocked)
+		{
+			DrawDebugLine(World, FeetEnd, bHasFloor ? FloorHit.ImpactPoint : FloorEnd,
+				bHasFloor ? FColor::Green : FColor::Red, false, 3.f, 0, 2.f);
+		}
+	}
+	return !bBlocked && bHasFloor;
+}
+
+
 
 void UPipeState::OnExitMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted)
 {
