@@ -12,6 +12,7 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "Components/LocomotionStateComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "HAL/IConsoleManager.h"
@@ -414,6 +415,10 @@ bool UTraversalComponent::EvaluateChooser(FTraversalChooserInputs Inputs, const 
 	UCustomAnimInstance* HostAnim = GetHostAnimInstance();
 	if (!HostAnim) return Fail(TEXT("anim instance dell'host mancante"));
 
+	// Stance del giocatore: la scrive la FSM nella LocoComp.
+	if (const ULocomotionStateComponent* Loco = Character ? Character->FindComponentByClass<ULocomotionStateComponent>() : nullptr)
+		Inputs.bIsCrouched = Loco->bIsCrouched;
+	
 	// 1. Valutazione multipla: escono tutti i montaggi validi, e la riga scelta nella tabella
 	//    principale scrive l'ActionType. L'ordine è quello dei Parameters: 0 Input, 1 Output.
 	FTraversalChooserOutputs Outputs;

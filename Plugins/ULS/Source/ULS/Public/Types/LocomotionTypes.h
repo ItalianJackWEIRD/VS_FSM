@@ -223,6 +223,8 @@ struct FTraversalChooserInputs
 	TEnumAsByte<EMovementMode> MovementMode = MOVE_None;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ToolTip="Modulo della Velocity 2D del CMC, in cm/s."))
 	double Speed = 0.0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bIsCrouched = false;
 };
 
 // Output di CHT_TraversalAnims: la riga scelta nella tabella principale scrive il tipo d'azione.
