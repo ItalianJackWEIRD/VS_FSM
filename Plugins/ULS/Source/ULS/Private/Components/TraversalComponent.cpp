@@ -1140,8 +1140,10 @@ void UTraversalComponent::LogExitFrame(const TCHAR* Label) const
 	const FVector Root = Mesh ? Mesh->GetBoneLocation(TEXT("root")) : FVector::ZeroVector;
 	const FVector Pelvis = Mesh ? Mesh->GetBoneLocation(TEXT("pelvis")) : FVector::ZeroVector;
 
-	UE_LOG(LogULS, Log, TEXT("Uscita %s | capsula %s | root %s | pelvis Z %.1f | camera %s | %s %s"),
-		Label, *Character->GetActorLocation().ToCompactString(), *Root.ToCompactString(), Pelvis.Z,
-		*Cam.ToCompactString(), *CharacterMovement->GetMovementName(), *CharacterMovement->Velocity.ToCompactString());
+	UE_LOG(LogULS, Log, TEXT("Uscita %s | capsula %s mezza %.1f %s | root %s | pelvis Z %.1f | camera %s | %s %s"),
+	Label, *Character->GetActorLocation().ToCompactString(),
+	Capsule ? Capsule->GetScaledCapsuleHalfHeight() : 0.f, Character->bIsCrouched ? TEXT("accucciata") : TEXT("in piedi"),
+	*Root.ToCompactString(), Pelvis.Z, *Cam.ToCompactString(),
+	*CharacterMovement->GetMovementName(), *CharacterMovement->Velocity.ToCompactString());
 #endif
 }
