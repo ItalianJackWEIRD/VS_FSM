@@ -11,14 +11,14 @@ void UTraversalState::OnEnterState(AActor* OwnerRef)
 	// Prima del base: WantsCrouchedCapsule deve già sapere se è un drop-down.
 	const ULocomotionStateComponent* Loco = OwnerRef ? OwnerRef->FindComponentByClass<ULocomotionStateComponent>() : nullptr;
 	bIsDropDown = Loco && Loco->bTraversalIsDropDown;
+	bExitCrouched = LocoComp->bIsCrouched;
 
 	// Il base sistema la capsula con WantsCrouchedCapsule: in piedi per il traversal, accucciata per il drop-down.
 	Super::OnEnterState(OwnerRef);
 
 	LocoComp->LocomotionMode = ELocomotionMode::Traversal;
 	LocoComp->bTraversalIsDropDown = false;	// consumato
-	bExitCrouched = LocoComp->bIsCrouched;
-	if (!bIsDropDown) LocoComp->bIsCrouched = false;	// il drop-down resta accucciato
+
 	LocoComp->ResetFSMTransientState();
 
 	Elapsed = 0.f;

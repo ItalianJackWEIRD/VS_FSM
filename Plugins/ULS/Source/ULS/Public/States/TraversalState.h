@@ -32,7 +32,7 @@ protected:
 	virtual void OnStartFalling() override {}
 
 	/** Il drop-down resta accucciato: la capsula non torna in piedi. */
-	virtual bool WantsCrouchedCapsule() const override { return bIsDropDown; }
+	virtual bool WantsCrouchedCapsule() const override { return bIsDropDown || bExitCrouched; }
 	
 	
 	void HandleTraversalFinished(bool bInterrupted);
