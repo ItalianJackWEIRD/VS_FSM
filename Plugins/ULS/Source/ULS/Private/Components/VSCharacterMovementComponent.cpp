@@ -3,6 +3,7 @@
 
 #include "Components/VSCharacterMovementComponent.h"
 
+#include "Components/LocomotionStateComponent.h"
 #include "Components/TraversalComponent.h"
 #include "GameFramework/Character.h"
 
@@ -32,5 +33,5 @@ bool UVSCharacterMovementComponent::CanCrouchInCurrentState() const
 
 	// Il drop-down scende in Flying restando accucciato.
 	const UTraversalComponent* Traversal = CharacterOwner ? CharacterOwner->FindComponentByClass<UTraversalComponent>() : nullptr;
-	return IsFlying() && Traversal && Traversal->IsDoingDropDown();
+	return IsFlying() && Traversal && ( Traversal->IsDoingDropDown() || Traversal->IsDoingTraversal() );
 }
