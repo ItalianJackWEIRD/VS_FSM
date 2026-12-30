@@ -614,6 +614,9 @@ void UTraversalComponent::UpdateWarpTargets()
 		float DistToBackFloor = 0.f;
 		GetCurveAtWarpWindowEnd(BackLedgeWarpName, DistToBackLedge);
 		GetCurveAtWarpWindowEnd(BackFloorWarpName, DistToBackFloor);
+		
+		UE_LOG(LogULS, Log, TEXT("Hurdle %s: curva %.1f a fine BackLedge, %.1f a fine BackFloor -> atterraggio %.1f cm oltre il bordo"),
+			*GetNameSafe(R.ChosenMontage), DistToBackLedge, DistToBackFloor, FMath::Abs(DistToBackLedge - DistToBackFloor));
 
 		FVector FloorTarget = R.BackLedgeLocation + R.BackLedgeNormal * FMath::Abs(DistToBackLedge - DistToBackFloor);
 		FloorTarget.Z = R.BackFloorLocation.Z;
