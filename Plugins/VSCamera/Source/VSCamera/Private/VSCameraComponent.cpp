@@ -201,7 +201,7 @@ bool UVSCameraComponent::PlayOneShotEvent(FGameplayTag EventTag, float Scale)
 	
 	if (!Event || !Event->Pattern)
 	{
-		UE_LOG(LogVSCamera, Verbose, TEXT("%s: assente o vuoto in %s e nel Default Mode"), *EventTag.ToString(), *GetNameSafe(EventMode));
+		UE_LOG(LogVSCamera, Warning, TEXT("%s: assente o vuoto in %s e nel Default Mode"), *EventTag.ToString(), *GetNameSafe(EventMode));
 		return false;
 	}
 	
