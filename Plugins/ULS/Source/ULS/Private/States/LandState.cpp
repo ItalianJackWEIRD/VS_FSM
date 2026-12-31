@@ -2,6 +2,10 @@
 
 #include "States/LandState.h"
 #include "Data/LandDataAsset.h"
+#include "NativeGameplayTags.h"
+
+// Registra il tag: da qui compare anche nei menu dell'editor.
+UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_CameraEvent_LandHeavy, "Camera.Event.Land.Heavy");
 
 void ULandState::OnEnterState(AActor* OwnerRef)
 {
@@ -14,6 +18,8 @@ void ULandState::OnEnterState(AActor* OwnerRef)
 	// DA sbagliato: Duration a 0, esce al primo tick invece di bloccarsi.
 	const ULandDataAsset* LandData = Cast<ULandDataAsset>(StateData);
 	Duration = LandData ? LandData->HeavyDuration : 0.f;
+	
+	if (CameraRef) CameraRef->PlayOneShotEvent(TAG_CameraEvent_LandHeavy);	// Chiama l'evento Camera OnHardLand
 }
 
 void ULandState::TickState(float DeltaTime)

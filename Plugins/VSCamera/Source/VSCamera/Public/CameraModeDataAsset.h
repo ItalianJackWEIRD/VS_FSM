@@ -4,7 +4,26 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
+#include "GameplayTagContainer.h"
 #include "CameraModeDataAsset.generated.h"
+
+class UCameraShakePattern;
+
+/** Un evento di camera: che tremolio fare e quanto forte. Pattern vuoto = non succede niente. */
+USTRUCT(BlueprintType)
+struct FVSCameraEvent
+{
+	GENERATED_BODY()
+
+	/** Instanced: lo shake vive dentro il DA. Scegli il tipo (di solito Perlin Noise) e compila i campi. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Instanced, Category = "Event")
+	TObjectPtr<UCameraShakePattern> Pattern;
+
+	/** Intensità generale: moltiplica tutte le ampiezze del pattern. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Event", meta=(ClampMin="0.0"))
+	float Scale = 1.f;
+};
+
 
 /**
  * 
@@ -29,6 +48,7 @@ class VSCAMERA_API UCameraModeDataAsset : public UDataAsset
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Lens")
 	float FieldOfView = 76.f;
 	
+	
 	// --- Lag
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Lag")
 	bool bEnableCameraLag = true;
@@ -45,6 +65,7 @@ class VSCAMERA_API UCameraModeDataAsset : public UDataAsset
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Lag", meta=(EditCondition="bEnableCameraLag"))
 	float CameraLagMaxDistance = 0.f;
 	
+	
 	// --- Collision (future)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Collision")
 	bool bDoCollisionTest = true;	
@@ -54,6 +75,20 @@ class VSCAMERA_API UCameraModeDataAsset : public UDataAsset
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Camera|Blend", meta=(ClampMin="0.0"))
 	float BlendInterpSpeed = 10.f;
+	
+	
+	// --- Events
+	/** Evento continuo: parte quando entri nello stato e sfuma quando esci. Qui la Duration del pattern non conta. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Camera|Events")
+	FVSCameraEvent ContinuousEvent;
+
+	/** Eventi one-shot, da lanciare con PlayOneShotEvent. Quelli del Default Mode valgono in tutti gli stati. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Camera|Events", meta=(Categories="Camera.Event"))
+	TMap<FGameplayTag, FVSCameraEvent> OneShotEvents;
+
+	/** Null se questo DA non ha l'evento. */
+	const FVSCameraEvent* FindOneShot(const FGameplayTag& EventTag) const;
+	
 	
 	// --- Lean 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Camera|Lean")

@@ -26,6 +26,7 @@ public class VSCamera : ModuleRules
 			new string[]
 			{
 				"Core",
+				"GameplayTags",
 				// ... add other public dependencies that you statically link with here ...
 			}
 			);
@@ -37,7 +38,9 @@ public class VSCamera : ModuleRules
 				"CoreUObject",
 				"Engine",
 				"Slate",
-				"SlateCore", "FSM",
+				"SlateCore", 
+				"FSM",
+				"EngineCameras",
 				// ... add private dependencies that you statically link with here ...	
 			}
 			);

@@ -33,7 +33,8 @@ public class ULS : ModuleRules
 				"PoseSearch",
 				"AnimationWarpingRuntime",
 				"MotionWarping",
-				"Chooser"
+				"Chooser",
+				"GameplayTags"
 			}
 		);
           

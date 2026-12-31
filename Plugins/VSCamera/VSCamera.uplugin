@@ -14,7 +14,10 @@
 	"IsBetaVersion": false,
 	"IsExperimentalVersion": false,
 	"Installed": false,
-	"Plugins": [ { "Name": "FSM", "Enabled": true } ],
+	"Plugins": [ 
+		{ "Name": "FSM", "Enabled": true },
+		{ "Name": "EngineCameras", "Enabled": true }
+	],
 	"Modules": [
 		{
 			"Name": "VSCamera",

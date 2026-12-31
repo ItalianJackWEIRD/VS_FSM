@@ -12,6 +12,11 @@
 #include "Camera/CameraComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Camera/CameraShakeBase.h"
+#include "Camera/CameraModifier_CameraShake.h"
+#include "Shakes/DefaultCameraShakeBase.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogVSCamera, Log, All);
 
 namespace
 {
@@ -93,6 +98,7 @@ void UVSCameraComponent::TickComponent(float DeltaTime, enum ELevelTick TickType
 	
 #pragma endregion
 	
+	UpdateContinuousEvent();
 }
 
 
@@ -111,8 +117,12 @@ void UVSCameraComponent::CacheComponents()
 
 void UVSCameraComponent::HandleStateChanged(const FString& StateKey)
 {
-	if (const TObjectPtr<UCameraModeDataAsset>* Found = StateModes.Find(StateKey))
-		SetCameraMode(*Found);
+	const TObjectPtr<UCameraModeDataAsset>* Found = StateModes.Find(StateKey);
+	UCameraModeDataAsset* Mode = Found ? Found->Get() : nullptr;
+	
+	// Lo stato vecchio è finito: i suoi eventi non valgono più, anche se quello nuovo non ha un DA.
+	EventMode = Mode;
+	SetCameraMode(Mode);	// con null non fa niente: resta l'inquadratura di prima
 }
 
 void UVSCameraComponent::RegisterLeanModifiers()
@@ -139,6 +149,7 @@ void UVSCameraComponent::SetCameraMode(UCameraModeDataAsset* Mode, bool Immediat
 {
 	if (!Mode) return;
 	TargetMode = Mode;
+	EventMode = Mode;
 	
 	if (SpringArm)
 	{
@@ -164,7 +175,100 @@ void UVSCameraComponent::SetCameraMode(UCameraModeDataAsset* Mode, bool Immediat
 		if (Camera)
 			Camera->SetFieldOfView(Mode->FieldOfView);
 	}
-		
-	
 }
+
+
+#pragma region EVENTS
+
+void UVSCameraComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// Il camera manager sopravvive al pawn: senza questo, dopo un respawn il tremolio resterebbe acceso.
+	StopContinuousEvent(true);
+	Super::EndPlay(EndPlayReason);
+}
+
+APlayerCameraManager* UVSCameraComponent::GetCameraManager() const
+{
+	const APawn* OwnerPawn = Cast<APawn>(GetOwner());
+	const APlayerController* PC = OwnerPawn ? Cast<APlayerController>(OwnerPawn->GetController()) : nullptr;
+	return PC && PC->IsLocalController() ? PC->PlayerCameraManager : nullptr;
+}
+
+bool UVSCameraComponent::PlayOneShotEvent(FGameplayTag EventTag, float Scale)
+{
+	const FVSCameraEvent* Event = EventMode ? EventMode->FindOneShot(EventTag) : nullptr;
+	if (!Event && DefaultMode) Event = DefaultMode->FindOneShot(EventTag);
+	
+	if (!Event || !Event->Pattern)
+	{
+		UE_LOG(LogVSCamera, Verbose, TEXT("%s: assente o vuoto in %s e nel Default Mode"), *EventTag.ToString(), *GetNameSafe(EventMode));
+		return false;
+	}
+	
+	// Un one-shot deve finire da solo: con Duration a 0 il pattern è infinito e nessuno lo fermerebbe.
+	FCameraShakeInfo Info;
+	Event->Pattern->GetShakePatternInfo(Info);
+	if (Info.Duration.IsInfinite())
+	{
+		UE_LOG(LogVSCamera, Warning, TEXT("%s: Duration 0 = infinita. In un one-shot deve essere maggiore di 0."), *EventTag.ToString());
+		return false;
+	}
+	
+	return StartEvent(*Event, Scale, false) != nullptr;
+}
+
+TArray<FGameplayTag> UVSCameraComponent::GetAvailableEvents() const
+{
+	TArray<FGameplayTag> Tags;
+	if (EventMode)
+		for (const auto& Pair : EventMode->OneShotEvents) Tags.AddUnique(Pair.Key);
+	if (DefaultMode)
+		for (const auto& Pair : DefaultMode->OneShotEvents) Tags.AddUnique(Pair.Key);
+	return Tags;
+}
+
+UCameraShakeBase* UVSCameraComponent::StartEvent(const FVSCameraEvent& Event, float Scale, bool bEndless)
+{
+	APlayerCameraManager* PCM = GetCameraManager();
+	const UCameraShakePattern* Pattern = Event.Pattern;
+	if (!PCM || !Pattern) return nullptr;
+	
+	FAddCameraShakeParams Params(Event.Scale * Scale);
+	if (bEndless) Params.DurationOverride = UE_BIG_NUMBER;
+	
+	// Il pattern si tiene dentro tempo e blend mentre suona: si lavora su una copia, quello del DA resta intatto.
+	Params.Initializer.BindLambda([Pattern](UCameraShakeBase* Shake)
+	{
+		Shake->SetRootShakePattern(DuplicateObject<UCameraShakePattern>(Pattern, Shake));
+	});
+	
+	return PCM->StartCameraShake(UDefaultCameraShakeBase::StaticClass(), Params);
+}
+
+void UVSCameraComponent::UpdateContinuousEvent()
+{
+	// Senza camera manager (pawn non posseduto) non deve suonare niente: si riprova al prossimo tick.
+	UCameraShakePattern* Wanted = EventMode && GetCameraManager() ? EventMode->ContinuousEvent.Pattern : nullptr;
+	if (Wanted == ContinuousSource) return;
+	
+	StopContinuousEvent(false);	// false = sfuma con il Blend Out Time del pattern
+	
+	if (Wanted)
+	{
+		ContinuousShake = StartEvent(EventMode->ContinuousEvent, 1.f, true);
+		ContinuousSource = ContinuousShake ? Wanted : nullptr;
+	}
+}
+
+void UVSCameraComponent::StopContinuousEvent(bool bImmediately)
+{
+	if (ContinuousShake)
+		if (APlayerCameraManager* PCM = ContinuousShake->GetCameraManager())	// quello su cui era partito
+			PCM->StopCameraShake(ContinuousShake, bImmediately);
+	
+	ContinuousShake = nullptr;
+	ContinuousSource = nullptr;
+}
+
+#pragma endregion
 
